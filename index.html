@@ -54,14 +54,7 @@ button.sec{background:#ffd400}button.wa{background:#25d366}button.mini{width:aut
 <p class="err" id="errRes"></p><button onclick="confirmar()">Confirmar turno/s</button>
 <button class="wa" id="btnWa" hidden onclick="enviarWA()">Enviar turno a Erika por WhatsApp</button><p id="resumen"></p></section>
 
-<section class="card"><h2>Acceso Erika administradora</h2>
-<label>Usuario administrador</label><input id="adminUser" placeholder="erika">
-<label>PIN administrador</label><input id="adminPin" type="password" inputmode="numeric" maxlength="8" placeholder="PIN">
-<p class="err" id="errAdmin"></p><button class="sec" onclick="loginAdmin()">Entrar a mi panel Erika</button></section>
 
-<section class="card" id="panelErika" hidden><h2>Panel de Erika</h2><p id="totales"></p>
-<h3>Cartera de clientes</h3><div id="cartera"></div><h3>Todos los turnos</h3><div id="todosTurnos"></div>
-<button onclick="verPanelErika()">Actualizar panel</button></section>
 </main><script>
 const CONFIG={whatsappErika:"5491138891644",alias:"erika.giselle.diaz",precioClase:1000,sena:500,
 adminUser:"erika",adminPin:"1234", /* CAMBIAR PIN */
@@ -148,7 +141,7 @@ function enviarWA(){if(!pendientes.length)return;
  cartera.sort((a,b)=>(a.userid||"").localeCompare(b.userid||""));guardar("erika_cartera_clientes",cartera);
  pendientes=[];$("btnWa").hidden=true;
  $("resumen").innerHTML="<b class='ok'>Turno guardado en el panel de Erika y enviado por WhatsApp.</b>";
- verMisTurnos();if(!$("panelErika").hidden)verPanelErika();
+ verMisTurnos();
  /* 2) ENVIAR WhatsApp */
  let t=ultimos[0];
  let msg=`Hola Erika, soy ${t.nombre} (${t.userid}).\nPlan: ${PLANES[t.plan].nombre} - ${PLANES[t.plan].precio}\nEmail: ${t.email}\nTeléfono: ${t.telefono}\nTurno/s:\n`+ultimos.map(x=>"- "+x.fecha+" "+x.hora+" hs").join("\n")+`\nSeña: $${t.sena} · Pago: Transferencia por alias ${t.alias}\nEstado: ${t.estado}\n\n`+t.respuestas.join("\n");
@@ -160,43 +153,4 @@ function usarGoogle(){
  $("nombre").value=nombre;$("email").value=email;$("googleBox").hidden=true;$("errReg").textContent="";
  $("telefono").focus();$("telefono").scrollIntoView({behavior:"smooth"});
  alert("Cuenta Google detectada: "+email+"\nAhora agregá tu número de teléfono y tocá Registrarme.")}
-function loginAdmin(){if($("adminUser").value.trim().toLowerCase()!==CONFIG.adminUser||$("adminPin").value!==CONFIG.adminPin){
- $("errAdmin").textContent="Usuario o PIN incorrecto. Solo Erika administradora ve la cartera.";return}
- $("errAdmin").textContent="";$("panelErika").hidden=false;verPanelErika();$("panelErika").scrollIntoView({behavior:"smooth"})}
-function estado(i,est){let t=leer("erika_turnos");t[i].estado=est;
- if(est==="Confirmado"){t[i].confirmadoPorErika=new Date().toISOString();t[i].avisoUsuario="Erika controló tu transferencia. Tu turno está CONFIRMADO ✅"}
- guardar("erika_turnos",t);verPanelErika();verMisTurnos();
- if(est==="Confirmado")alert("🎉 ¡Listo Erika!\nTransferencia controlada y turno CONFIRMADO.\nYa se le activó la confirmación al USERID "+t[i].userid)}
-let filtroCat="todos";
-function filtrarCat(k){filtroCat=k;verPanelErika()}
-function verPanelErika(){
- let c=leer("erika_cartera_clientes").sort((a,b)=>(a.userid||"").localeCompare(b.userid||""));
- let t=leer("erika_turnos");
- let pend=t.map((y,i)=>({...y,i})).filter(y=>y.estado.includes("Pendiente"));
- let conf=t.filter(y=>y.estado==="Confirmado").length;
- let total=t.length||1,porc=Math.round(conf/total*100);
- $("totales").innerHTML=`
- <div class="paso"><b>👋 Hola Erika, esto tenés que hacer ahora:</b>
- ${pend.length?`<p>🔔 Tenés <b>${pend.length} turno/s esperando</b>. Paso 1: controlá la transferencia en tu cuenta (alias erika.giselle.diaz). Paso 2: tocá el botón verde que pulsa. Paso 3: al cliente se le activa solo la confirmación en su USERID. 🎉</p>`
- :`<p>✅ ¡Todo al día! No hay transferencias para controlar. Buen trabajo 💪</p>`}
- <p><small>Turnos confirmados: ${conf} de ${t.length} (${porc}%)</small></p>
- <div class="barra"><div style="width:${porc}%"></div></div></div>
- <b>${c.length} clientes · ${t.length} turnos · ${pend.length} pendientes</b>`;
- const cats=[["todos","Todos"],["normal","Normal registrado $0"],["solo","Solo suscriptor online"],["socio","Socio presencial + plan"],["promo","Promo primeros 5"]];
- let nav=cats.map(([k,n])=>{let cant=k==="todos"?c.length:c.filter(x=>(x.tipo||"normal")===k).length;
-  return `<button class="cat ${filtroCat===k?"sel":""}" onclick="filtrarCat('${k}')">${n} (${cant})</button>`}).join("");
- let lista=filtroCat==="todos"?c:c.filter(x=>(x.tipo||"normal")===filtroCat);
- $("cartera").innerHTML=nav+(lista.map(x=>{
-   let suyos=t.map((y,i)=>({...y,i})).filter(y=>y.userid===x.userid);
-   return `<div style="border:1px solid #fff2;border-radius:14px;padding:12px;margin:10px 0">
-   <span class="badge">${x.userid||"sin ID"}</span> <b>${x.nombre}</b><br>
-   <small>${PLANES[x.tipo||"normal"].nombre} · ${PLANES[x.tipo||"normal"].precio}<br>${x.email} · ${x.telefono} · ${suyos.length} turno/s</small>
-   ${suyos.map(y=>`<p>📅 ${y.fecha} ${y.hora} hs · ${PLANES[y.plan].nombre}<br>
-   <small>${y.estado==="Confirmado"?"✅ CONFIRMADO por Erika":y.estado} · Seña $${y.sena} alias ${y.alias}</small><br>
-   ${y.estado.includes("Pendiente")
-     ?`<button class="pulsa" onclick="estado(${y.i},'Confirmado')">✅ Ya controlé la transferencia, confirmar turno</button>`
-     :`<button class="mini sec" onclick="estado(${y.i},'Completado')">🏁 Completado</button>`}
-   <button class="mini" onclick="estado(${y.i},'Cancelado')">Cancelar</button></p>`).join("")||"<p><small>Sin turnos todavía</small></p>"}
-   </div>`}).join("")||"<p>Sin clientes en esta categoría todavía</p>");
- $("todosTurnos").innerHTML="<small>Clientes separados por categoría arriba, ordenados por USERID, cada uno con sus turnos.</small>"}
 </script></body></html>

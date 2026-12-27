@@ -1,0 +1,103 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Panel Erika - Erika Diaz Fitness</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:Arial;background:#070b18;color:#fff}main{max-width:560px;margin:auto;padding:16px}
+.card{background:#121a33;border:1px solid #fff2;border-radius:20px;padding:16px;margin:14px 0}
+label{font-weight:bold;display:block;margin:12px 0 6px}input{width:100%;padding:14px;border-radius:14px;border:1px solid #fff3;background:#0008;color:#fff;font-size:16px}
+button{width:100%;padding:15px;border:0;border-radius:999px;background:#39ff88;color:#000;font-weight:900;margin-top:12px;cursor:pointer}
+button.sec{background:#ffd400}button.mini{width:auto;padding:8px 12px;margin:4px}
+.err{color:#ff8a8a;font-weight:bold}.ok{color:#39ff88}small{color:#b8c2da}.precio{color:#ffd400;font-weight:900}
+.badge{display:inline-block;background:#ffd400;color:#000;padding:4px 10px;border-radius:999px;font-weight:900}
+@keyframes pulso{0%{transform:scale(1);box-shadow:0 0 0 0 #39ff8888}50%{transform:scale(1.06);box-shadow:0 0 0 12px #39ff8800}100%{transform:scale(1)}}
+.pulsa{animation:pulso 1.1s infinite}.paso{background:#ffffff12;border:2px solid #ffd400;border-radius:16px;padding:14px;margin:12px 0}
+.barra{height:16px;background:#0008;border-radius:999px;overflow:hidden}.barra div{height:100%;background:linear-gradient(90deg,#ffd400,#39ff88);transition:width .6s}
+.cat{display:inline-block;width:auto;padding:10px 14px;margin:4px;background:#fff2;color:#fff}.cat.sel{background:#ffd400;color:#000}
+</style></head><body><main>
+<h1>Panel de Erika</h1><p><small>Solo administradora. Acá ves tu cartera de clientes y confirmás transferencias.</small></p>
+<section class="card" id="login"><h2>Acceso Erika administradora</h2>
+<label>Usuario administrador</label><input id="adminUser" placeholder="erika">
+<label>PIN administrador</label><input id="adminPin" type="password" inputmode="numeric" maxlength="8" placeholder="PIN">
+<p class="err" id="errAdmin"></p><button class="sec" onclick="loginAdmin()">Entrar a mi panel</button></section>
+<section class="card" id="panelErika" hidden><h2>Mi panel de control</h2><p id="totales"></p>
+<h3>Cartera de clientes por categoría</h3>
+<label>🔎 Buscar por nombre o USERID</label><input id="buscador" placeholder="Ej: María o USER-..." oninput="verPanelErika()"><div id="cartera"></div><p id="todosTurnos"></p>
+<button onclick="verPanelErika()">🔄 Actualizar panel</button></section>
+</main><script>
+/* Misma memoria que index.html (mismo dominio GitHub): erika_cartera_clientes y erika_turnos */
+const CONFIG={adminUser:"erika",adminPin:"1234",alias:"erika.giselle.diaz"};
+const PLANES={
+normal:{nombre:"Usuario normal registrado",precio:"$0"},
+solo:{nombre:"Solo suscriptor online",precio:"$18.000 / $20.000 · con video $28.000 / $30.000"},
+socio:{nombre:"Socio suscriptor presencial + plan",precio:"$10.000 / $14.000 + 4 clases x $1.000"},
+promo:{nombre:"Promo lanzamiento primeros 5",precio:"$16.000 / $28.000"}};
+const $=id=>document.getElementById(id);
+const leer=k=>{try{return JSON.parse(localStorage.getItem(k))||[]}catch(e){return[]}},guardar=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+function loginAdmin(){if($("adminUser").value.trim().toLowerCase()!==CONFIG.adminUser||$("adminPin").value!==CONFIG.adminPin){
+ $("errAdmin").textContent="Usuario o PIN incorrecto. Solo Erika administradora ve la cartera.";return}
+ $("errAdmin").textContent="";$("login").hidden=true;$("panelErika").hidden=false;verPanelErika()}
+function estado(i,est){let t=leer("erika_turnos");t[i].estado=est;
+ if(est==="Confirmado"){t[i].confirmadoPorErika=new Date().toISOString();t[i].avisoUsuario="Erika controló tu transferencia. Tu turno está CONFIRMADO ✅"}
+ guardar("erika_turnos",t);verPanelErika();
+ if(est==="Confirmado")alert("🎉 ¡Listo Erika!\nTransferencia controlada y turno CONFIRMADO.\nYa se le activó la confirmación al USERID "+t[i].userid)}
+let filtroCat="todos";function filtrarCat(k){filtroCat=k;verPanelErika()}
+
+function waUsuario(i){let t=leer("erika_turnos")[i];let num=(t.telefono||"").replace(/\D/g,"");
+ if(num.startsWith("11"))num="549"+num; else if(num && !num.startsWith("54"))num="549"+num;
+ let msg=`Hola ${t.nombre}, soy Erika Diaz Fitness 💪\nTu turno está CONFIRMADO ✅\n📅 ${t.fecha} ${t.hora} hs\nPlan: ${PLANES[t.plan].nombre}\nSeña recibida: $${t.sena} por alias ${t.alias}\nTu USERID: ${t.userid}\n¡Te espero!`;
+ window.open("https://wa.me/"+num+"?text="+encodeURIComponent(msg),"_blank")}
+function borrarTurno(i){let t=leer("erika_turnos");if(!confirm("¿Eliminar el turno de "+t[i].nombre+" del "+t[i].fecha+" "+t[i].hora+" hs?"))return;
+ t.splice(i,1);guardar("erika_turnos",t);verPanelErika();alert("🗑 Turno eliminado. El horario queda libre.")}
+function cambiarTurno(i){let t=leer("erika_turnos");
+ let f=prompt("Nueva fecha acordada (AAAA-MM-DD):",t[i].fecha);if(!f)return;
+ let hr=prompt("Nueva hora acordada (HH:MM):",t[i].hora);if(!hr)return;
+ if(t.some((x,j)=>j!==i&&x.fecha===f&&x.hora===hr)){alert("⚠️ Ese horario ya está ocupado.");return}
+ t[i].fecha=f;t[i].hora=hr;t[i].estado="Pendiente de verificación por Erika";t[i].avisoUsuario="Tu turno fue cambiado a "+f+" "+hr+" hs. Esperá la confirmación de Erika 🔄";
+ guardar("erika_turnos",t);verPanelErika();alert("🔄 Turno cambiado a "+f+" "+hr+" hs para "+t[i].userid)}
+function editarCliente(uid){let c=leer("erika_cartera_clientes");let x=c.find(y=>y.userid===uid);if(!x)return;
+ let n=prompt("Nombre:",x.nombre);if(n===null)return;
+ let tel=prompt("Teléfono WhatsApp:",x.telefono);if(tel===null)return;
+ let em=prompt("Email:",x.email);if(em===null)return;
+ let tipo=prompt("Categoría: normal / solo / socio / promo",x.tipo||"normal");if(tipo===null)return;
+ if(!PLANES[tipo]){alert("Categoría inválida: normal, solo, socio o promo.");return}
+ x.nombre=n;x.telefono=tel;x.email=em;x.tipo=tipo;guardar("erika_cartera_clientes",c);
+ let t=leer("erika_turnos").map(y=>y.userid===uid?{...y,nombre:n,telefono:tel,email:em}:y);guardar("erika_turnos",t);
+ verPanelErika();alert("✏️ Cliente "+uid+" actualizado.")}
+function borrarCliente(uid){let c=leer("erika_cartera_clientes");let x=c.find(y=>y.userid===uid);
+ if(!confirm("¿Eliminar a "+(x?x.nombre:uid)+" ("+uid+") y todos sus turnos?"))return;
+ guardar("erika_cartera_clientes",c.filter(y=>y.userid!==uid));
+ guardar("erika_turnos",leer("erika_turnos").filter(y=>y.userid!==uid));
+ verPanelErika();alert("🗑 Cliente eliminado de la cartera.")}
+function verPanelErika(){
+ let c=leer("erika_cartera_clientes").sort((a,b)=>(a.userid||"").localeCompare(b.userid||""));
+ let t=leer("erika_turnos");
+ let pend=t.filter(y=>y.estado.includes("Pendiente")),conf=t.filter(y=>y.estado==="Confirmado").length;
+ let porc=Math.round(conf/(t.length||1)*100);
+ $("totales").innerHTML=`<div class="paso"><b>👋 Hola Erika, esto tenés que hacer ahora:</b>
+ ${pend.length?`<p>🔔 Tenés <b>${pend.length} turno/s esperando</b>. Paso 1: controlá la transferencia (alias ${CONFIG.alias}). Paso 2: tocá el botón verde que pulsa. Paso 3: al cliente se le activa solo la confirmación en su USERID. 🎉</p>`
+ :`<p>✅ ¡Todo al día! No hay transferencias para controlar. Buen trabajo 💪</p>`}
+ <p><small>Turnos confirmados: ${conf} de ${t.length} (${porc}%)</small></p>
+ <div class="barra"><div style="width:${porc}%"></div></div></div>
+ <b>${c.length} clientes · ${t.length} turnos · ${pend.length} pendientes</b>
+ <div class="paso">💰 <b>Total señas confirmadas: $${t.filter(y=>y.estado==="Confirmado"||y.estado==="Completado").reduce((s,y)=>s+(+y.sena||0),0).toLocaleString("es-AR")}</b><br>
+ <small>Señas pendientes por cobrar: $${pend.reduce((s,y)=>s+(+y.sena||0),0).toLocaleString("es-AR")} · Cobros de hoy (${new Date().toISOString().slice(0,10)}): $${t.filter(y=>y.fecha===new Date().toISOString().slice(0,10)&&(y.estado==="Confirmado"||y.estado==="Completado")).reduce((s,y)=>s+(+y.sena||0),0).toLocaleString("es-AR")}</small></div>`;
+ const cats=[["todos","Todos"],["normal","Normal registrado $0"],["solo","Solo suscriptor online"],["socio","Socio presencial + plan"],["promo","Promo primeros 5"]];
+ let nav=cats.map(([k,n])=>`<button class="cat ${filtroCat===k?"sel":""}" onclick="filtrarCat('${k}')">${n} (${k==="todos"?c.length:c.filter(x=>(x.tipo||"normal")===k).length})</button>`).join("");
+ let lista=filtroCat==="todos"?c:c.filter(x=>(x.tipo||"normal")===filtroCat);
+ let q=($("buscador")?$("buscador").value:"").trim().toLowerCase();
+ if(q)lista=lista.filter(x=>(x.nombre||"").toLowerCase().includes(q)||(x.userid||"").toLowerCase().includes(q));
+ $("cartera").innerHTML=nav+(lista.map(x=>{
+  let suyos=t.map((y,i)=>({...y,i})).filter(y=>y.userid===x.userid);
+  return `<div style="border:1px solid #fff2;border-radius:14px;padding:12px;margin:10px 0">
+  <span class="badge">${x.userid||"sin ID"}</span> <b>${x.nombre}</b><br>
+  <button class="mini sec" onclick="editarCliente('${x.userid}')">✏️ Editar</button><button class="mini" onclick="borrarCliente('${x.userid}')">🗑 Eliminar cliente</button><br>
+  <small>${PLANES[x.tipo||"normal"].nombre} · ${PLANES[x.tipo||"normal"].precio}<br>${x.email} · ${x.telefono} · ${suyos.length} turno/s</small>
+  ${suyos.map(y=>`<p>📅 ${y.fecha} ${y.hora} hs · ${PLANES[y.plan].nombre}<br>
+  <small>${y.estado==="Confirmado"?"✅ CONFIRMADO por Erika":y.estado} · Seña $${y.sena} alias ${y.alias}</small><br>
+  ${y.estado.includes("Pendiente")?`<button class="pulsa" onclick="estado(${y.i},'Confirmado')">✅ Ya controlé la transferencia, confirmar turno</button>`
+  :`<button class="mini sec" onclick="estado(${y.i},'Completado')">🏁 Completado</button>`}
+  <button class="mini" onclick="estado(${y.i},'Cancelado')">Cancelar</button>
+  <button class="mini sec" onclick="waUsuario(${y.i})">💬 Confirmar por WhatsApp al usuario</button>
+  <button class="mini sec" onclick="cambiarTurno(${y.i})">🔄 Acordar cambio de turno</button>
+  <button class="mini" onclick="borrarTurno(${y.i})">🗑 Eliminar turno</button></p>`).join("")||"<p><small>Sin turnos todavía</small></p>"}</div>`}).join("")
+  ||"<p>Sin clientes en esta categoría todavía</p>");
+ $("todosTurnos").innerHTML="<small>Ordenados por USERID, separados por categoría.</small>"}
+</script></body></html>

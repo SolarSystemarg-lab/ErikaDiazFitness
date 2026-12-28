@@ -16,14 +16,19 @@ button.sec{background:#ffd400}button.mini{width:auto;padding:8px 12px;margin:4px
 <section class="card" id="login"><h2>Acceso Erika administradora</h2>
 <label>Usuario administrador</label><input id="adminUser" placeholder="erika">
 <label>PIN administrador</label><input id="adminPin" type="password" inputmode="numeric" maxlength="8" placeholder="PIN">
-<p class="err" id="errAdmin"></p><button class="sec" onclick="loginAdmin()">Entrar a mi panel</button></section>
+<p class="err" id="errAdmin"></p><button onclick="loginGoogleErika()" style="background:#fff;color:#000">Entrar con mi Google</button><p><small>Solo erikagisellediaz2000@gmail.com ve la cartera. Usuario y PIN quedan de respaldo.</small></p><button class="sec" onclick="loginAdmin()">Entrar a mi panel</button></section>
 <section class="card" id="panelErika" hidden><h2>Mi panel de control</h2><p id="totales"></p>
 <h3>Cartera de clientes por categoría</h3>
 <label>🔎 Buscar por nombre o USERID</label><input id="buscador" placeholder="Ej: María o USER-..." oninput="verPanelErika()"><div id="cartera"></div><p id="todosTurnos"></p>
 <button onclick="verPanelErika()">🔄 Actualizar panel</button></section>
-</main><script>
+</main><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
 /* Misma memoria que index.html (mismo dominio GitHub): erika_cartera_clientes y erika_turnos */
-const CONFIG={adminUser:"erika",adminPin:"1234",alias:"erika.giselle.diaz"};
+const CONFIG={adminUser:"erika",adminPin:"1234",alias:"erika.giselle.diaz",adminEmail:"erikagisellediaz2000@gmail.com",superUser:"solarsystem",superPin:"2566"};
+const firebaseConfig={apiKey:"AIzaSyCw2iwiGyxDv_per1Mgri4-Tx7OPrZVtec",authDomain:"erikadiazfitness.firebaseapp.com",projectId:"erikadiazfitness",storageBucket:"erikadiazfitness.firebasestorage.app",messagingSenderId:"858671973183",appId:"1:858671973183:web:efe126358a4fa33305498a"};
+let auth=null,db=null,googleUser=null;try{firebase.initializeApp(firebaseConfig);auth=firebase.auth();db=firebase.firestore()}catch(e){console.log(e)}
 const PLANES={
 normal:{nombre:"Usuario normal registrado",precio:"$0"},
 solo:{nombre:"Solo suscriptor online",precio:"$18.000 / $20.000 · con video $28.000 / $30.000"},
@@ -31,11 +36,28 @@ socio:{nombre:"Socio suscriptor presencial + plan",precio:"$10.000 / $14.000 + 4
 promo:{nombre:"Promo lanzamiento primeros 5",precio:"$16.000 / $28.000"}};
 const $=id=>document.getElementById(id);
 const leer=k=>{try{return JSON.parse(localStorage.getItem(k))||[]}catch(e){return[]}},guardar=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
-function loginAdmin(){if($("adminUser").value.trim().toLowerCase()!==CONFIG.adminUser||$("adminPin").value!==CONFIG.adminPin){
+
+function historial(accion,userid,detalle){if(db&&auth&&auth.currentUser)db.collection("historial").add({accion,userid:userid||"",detalle:detalle||"",fecha:new Date().toISOString()}).catch(()=>{})}
+async function cargarBase(){if(!db||!auth||!auth.currentUser)return;
+ try{const us=await db.collection("usuarios").get();const cartera=us.docs.map(d=>({userid:d.id,...d.data()}));
+  if(cartera.length)guardar("erika_cartera_clientes",cartera);
+  const ts=await db.collection("solicitudes_turnos").get();const turnos=ts.docs.map(d=>({idDoc:d.id,...d.data()}));
+  if(turnos.length)guardar("erika_turnos",turnos);
+  verPanelErika()}catch(e){console.log(e)}}
+async function loginGoogleErika(){try{const res=await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+ const email=(res.user.email||"").toLowerCase();
+ if(email!==CONFIG.adminEmail){await auth.signOut();$("errAdmin").textContent="⛔ "+email+" no está autorizado. Solo Erika administradora ve la cartera.";return}
+ googleUser=res.user;$("login").hidden=true;$("panelErika").hidden=false;verPanelErika();cargarBase()}
+ catch(e){$("errAdmin").textContent="No se pudo entrar con Google: "+e.message}}
+if(auth)auth.onAuthStateChanged(u=>{if(u&&(u.email||"").toLowerCase()===CONFIG.adminEmail){googleUser=u;$("login").hidden=true;$("panelErika").hidden=false;verPanelErika();cargarBase()}});
+function loginAdmin(){const u=$("adminUser").value.trim().toLowerCase(),pin=$("adminPin").value;
+ if(!((u===CONFIG.adminUser&&pin===CONFIG.adminPin)||(u===CONFIG.superUser&&pin===CONFIG.superPin))){
  $("errAdmin").textContent="Usuario o PIN incorrecto. Solo Erika administradora ve la cartera.";return}
- $("errAdmin").textContent="";$("login").hidden=true;$("panelErika").hidden=false;verPanelErika()}
+ $("errAdmin").textContent="";$("login").hidden=true;$("panelErika").hidden=false;verPanelErika();cargarBase()}
 function estado(i,est){let t=leer("erika_turnos");t[i].estado=est;
  if(est==="Confirmado"){t[i].confirmadoPorErika=new Date().toISOString();t[i].avisoUsuario="Erika controló tu transferencia. Tu turno está CONFIRMADO ✅"}
+ historial("cambio_estado_"+est,t[i].userid,t[i].fecha+" "+t[i].hora);
+ if(db&&auth&&auth.currentUser&&t[i].idDoc)db.collection("solicitudes_turnos").doc(t[i].idDoc).update({estado:est,avisoUsuario:t[i].avisoUsuario||""}).catch(()=>{});
  guardar("erika_turnos",t);verPanelErika();
  if(est==="Confirmado")alert("🎉 ¡Listo Erika!\nTransferencia controlada y turno CONFIRMADO.\nYa se le activó la confirmación al USERID "+t[i].userid)}
 let filtroCat="todos";function filtrarCat(k){filtroCat=k;verPanelErika()}
@@ -45,13 +67,13 @@ function waUsuario(i){let t=leer("erika_turnos")[i];let num=(t.telefono||"").rep
  let msg=`Hola ${t.nombre}, soy Erika Diaz Fitness 💪\nTu turno está CONFIRMADO ✅\n📅 ${t.fecha} ${t.hora} hs\nPlan: ${PLANES[t.plan].nombre}\nSeña recibida: $${t.sena} por alias ${t.alias}\nTu USERID: ${t.userid}\n¡Te espero!`;
  window.open("https://wa.me/"+num+"?text="+encodeURIComponent(msg),"_blank")}
 function borrarTurno(i){let t=leer("erika_turnos");if(!confirm("¿Eliminar el turno de "+t[i].nombre+" del "+t[i].fecha+" "+t[i].hora+" hs?"))return;
- t.splice(i,1);guardar("erika_turnos",t);verPanelErika();alert("🗑 Turno eliminado. El horario queda libre.")}
+ historial("eliminar_turno",t[i].userid,t[i].fecha+" "+t[i].hora);t.splice(i,1);guardar("erika_turnos",t);verPanelErika();alert("🗑 Turno eliminado. El horario queda libre.")}
 function cambiarTurno(i){let t=leer("erika_turnos");
  let f=prompt("Nueva fecha acordada (AAAA-MM-DD):",t[i].fecha);if(!f)return;
  let hr=prompt("Nueva hora acordada (HH:MM):",t[i].hora);if(!hr)return;
  if(t.some((x,j)=>j!==i&&x.fecha===f&&x.hora===hr)){alert("⚠️ Ese horario ya está ocupado.");return}
  t[i].fecha=f;t[i].hora=hr;t[i].estado="Pendiente de verificación por Erika";t[i].avisoUsuario="Tu turno fue cambiado a "+f+" "+hr+" hs. Esperá la confirmación de Erika 🔄";
- guardar("erika_turnos",t);verPanelErika();alert("🔄 Turno cambiado a "+f+" "+hr+" hs para "+t[i].userid)}
+ historial("cambio_turno",t[i].userid,f+" "+hr);guardar("erika_turnos",t);verPanelErika();alert("🔄 Turno cambiado a "+f+" "+hr+" hs para "+t[i].userid)}
 function editarCliente(uid){let c=leer("erika_cartera_clientes");let x=c.find(y=>y.userid===uid);if(!x)return;
  let n=prompt("Nombre:",x.nombre);if(n===null)return;
  let tel=prompt("Teléfono WhatsApp:",x.telefono);if(tel===null)return;
@@ -60,12 +82,12 @@ function editarCliente(uid){let c=leer("erika_cartera_clientes");let x=c.find(y=
  if(!PLANES[tipo]){alert("Categoría inválida: normal, solo, socio o promo.");return}
  x.nombre=n;x.telefono=tel;x.email=em;x.tipo=tipo;guardar("erika_cartera_clientes",c);
  let t=leer("erika_turnos").map(y=>y.userid===uid?{...y,nombre:n,telefono:tel,email:em}:y);guardar("erika_turnos",t);
- verPanelErika();alert("✏️ Cliente "+uid+" actualizado.")}
+ historial("editar_cliente",uid,tipo);verPanelErika();alert("✏️ Cliente "+uid+" actualizado.")}
 function borrarCliente(uid){let c=leer("erika_cartera_clientes");let x=c.find(y=>y.userid===uid);
  if(!confirm("¿Eliminar a "+(x?x.nombre:uid)+" ("+uid+") y todos sus turnos?"))return;
  guardar("erika_cartera_clientes",c.filter(y=>y.userid!==uid));
  guardar("erika_turnos",leer("erika_turnos").filter(y=>y.userid!==uid));
- verPanelErika();alert("🗑 Cliente eliminado de la cartera.")}
+ historial("eliminar_cliente",uid,"");verPanelErika();alert("🗑 Cliente eliminado de la cartera.")}
 function verPanelErika(){
  let c=leer("erika_cartera_clientes").sort((a,b)=>(a.userid||"").localeCompare(b.userid||""));
  let t=leer("erika_turnos");

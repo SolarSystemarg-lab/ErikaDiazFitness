@@ -15,7 +15,17 @@ button.sec{background:#ffd400}button.wa{background:#25d366}button.mini{width:aut
 .barra{height:16px;background:#0008;border-radius:999px;overflow:hidden}.barra div{height:100%;background:linear-gradient(90deg,#ffd400,#39ff88);transition:width .6s}
 .cat{display:inline-block;width:auto;padding:10px 14px;margin:4px;background:#fff2;color:#fff}.cat.sel{background:#ffd400;color:#000}
 .badge{display:inline-block;background:#ffd400;color:#000;padding:4px 10px;border-radius:999px;font-weight:900}
-</style></head><body><main>
+</style><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const firebaseConfig={apiKey:"AIzaSyCw2iwiGyxDv_per1Mgri4-Tx7OPrZVtec",authDomain:"erikadiazfitness.firebaseapp.com",projectId:"erikadiazfitness",storageBucket:"erikadiazfitness.firebasestorage.app",messagingSenderId:"858671973183",appId:"1:858671973183:web:efe126358a4fa33305498a"};
+let db=null,auth=null,googleUser=null;
+try{if(!firebaseConfig.apiKey.includes("PEGAR")){firebase.initializeApp(firebaseConfig);auth=firebase.auth();db=firebase.firestore()}}catch(e){console.log(e)}
+function historial(accion,userid,detalle){guardarEnBase("historial",null,{accion,userid:userid||"",detalle:detalle||"",fecha:new Date().toISOString()})}
+async function guardarEnBase(col,id,datos){if(!db)return false;datos.actualizadoEn=firebase.firestore.FieldValue.serverTimestamp();
+ if(id)await db.collection(col).doc(id).set(datos,{merge:true});else await db.collection(col).add(datos);return true}
+</script></head><body><main>
 <!-- PRESENTACION CARRUSEL: imagenes desde GitHub carpeta images/ -->
 <img class="hero" id="hero" src="images/presentacion_01.webp" alt="Erika Diaz Fitness - Presentación"><h1>Erika Diaz Fitness</h1><p id="slideTxt">Entrená con técnica, no con dolor.</p>
 
@@ -92,6 +102,8 @@ function registrar(){
  if(i>=0){usuario={...cartera[i],nombre,email,telefono:tel};cartera[i]=usuario}
  else{usuario={userid:"ED-"+Math.random().toString(36).slice(2,8).toUpperCase(),nombre,email,telefono:tel,tipo:'normal',fechaRegistro:new Date().toISOString()};cartera.push(usuario)}
  guardar("erika_cartera_clientes",cartera);
+ historial("registro_usuario",usuario.userid,usuario.email);
+ guardarEnBase("usuarios",usuario.userid,{...usuario,googleUid:googleUser?googleUser.uid:"",foto:googleUser?googleUser.photoURL:"",creadoEn:new Date().toISOString()});
  tipoSel=usuario.tipo||"normal";
  document.querySelectorAll("#planes .plan").forEach(x=>x.classList.toggle("sel",x.dataset.k===tipoSel));
  $("elegirPlan").hidden=false;
@@ -139,6 +151,7 @@ function enviarWA(){if(!pendientes.length)return;
  let cartera=leer("erika_cartera_clientes");
  if(!cartera.some(c=>c.userid===usuario.userid))cartera.push(usuario);
  cartera.sort((a,b)=>(a.userid||"").localeCompare(b.userid||""));guardar("erika_cartera_clientes",cartera);
+ ultimos.forEach(t=>{historial("solicitud_turno",t.userid,t.fecha+" "+t.hora);guardarEnBase("solicitudes_turnos",null,{...t,creadoEn:new Date().toISOString()})});
  pendientes=[];$("btnWa").hidden=true;
  $("resumen").innerHTML="<b class='ok'>Turno guardado en el panel de Erika y enviado por WhatsApp.</b>";
  verMisTurnos();
@@ -146,7 +159,13 @@ function enviarWA(){if(!pendientes.length)return;
  let t=ultimos[0];
  let msg=`Hola Erika, soy ${t.nombre} (${t.userid}).\nPlan: ${PLANES[t.plan].nombre} - ${PLANES[t.plan].precio}\nEmail: ${t.email}\nTeléfono: ${t.telefono}\nTurno/s:\n`+ultimos.map(x=>"- "+x.fecha+" "+x.hora+" hs").join("\n")+`\nSeña: $${t.sena} · Pago: Transferencia por alias ${t.alias}\nEstado: ${t.estado}\n\n`+t.respuestas.join("\n");
  window.open("https://wa.me/"+CONFIG.whatsappErika+"?text="+encodeURIComponent(msg),"_blank")}
-function abrirGoogle(){$("googleBox").hidden=false;$("googleBox").scrollIntoView({behavior:"smooth"})}
+async function abrirGoogle(){
+ if(!auth){$("googleBox").hidden=false;$("googleBox").scrollIntoView({behavior:"smooth"});return}
+ try{const res=await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());googleUser=res.user;
+  $("nombre").value=googleUser.displayName||"";$("email").value=googleUser.email||"";
+  $("errReg").textContent="";$("telefono").focus();
+  alert("Cuenta Google detectada: "+googleUser.email+"\nAhora agregá tu teléfono y tocá Registrarme.")}
+ catch(e){$("errReg").textContent="No se pudo entrar con Google: "+e.message}}
 function usarGoogle(){
  const nombre=$("gNombre").value.trim(),email=$("gEmail").value.trim().toLowerCase();
  if(nombre.split(" ").length<2||!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){$("errReg").textContent="Completá nombre y email de tu cuenta Google.";return}

@@ -119,7 +119,7 @@ function confirmarPlan(){
  $("miPanel").hidden=false;$("reserva").hidden=false;
  $("misDatos").innerHTML=`<span class="badge">${usuario.userid}</span> <b>${usuario.nombre}</b><br>${PLANES[tipoSel].nombre}<br><span class="precio">${PLANES[tipoSel].precio}</span><br><small>${PLANES[tipoSel].leyenda}</small><br><button class="mini sec" onclick="document.getElementById('elegirPlan').scrollIntoView({behavior:'smooth'})">Ver / cambiar planes</button>`;
  planTurno=tipoSel;document.querySelectorAll("#planesTurno .plan").forEach(x=>x.classList.toggle("sel",x.dataset.k===tipoSel));
- verMisTurnos();$("miPanel").scrollIntoView({behavior:"smooth"})}
+ verMisTurnos();escucharMisTurnos();$("miPanel").scrollIntoView({behavior:"smooth"})}
 function verMisTurnos(){let t=leer("erika_turnos").filter(x=>usuario&&x.userid===usuario.userid);
  $("misTurnos").innerHTML=t.length?t.map(x=>`<p>📅 ${x.fecha} ${x.hora} hs · ${PLANES[x.plan].nombre}<br><small>${x.estado}</small>${x.avisoUsuario?`<br><b class="ok">✅ ${x.avisoUsuario}</b>`:""}</p>`).join(""):"<p><small>Todavía no tenés turnos.</small></p>"}
 $("fecha").min=new Date().toISOString().slice(0,10);
@@ -140,7 +140,7 @@ function confirmar(){let e="",fecha=$("fecha").value,hora=$("hora").value;
  let turnos=leer("erika_turnos"),veces=$("repetir").checked?4:1;pendientes=[];
  for(let s=0;s<veces;s++){let d=new Date(fecha+"T12:00");d.setDate(d.getDate()+7*s);let f=d.toISOString().slice(0,10);
   if(turnos.some(t=>t.fecha===f&&t.hora===hora))continue;
-  pendientes.push({userid:usuario.userid,nombre:usuario.nombre,email:usuario.email,telefono:usuario.telefono,plan:planTurno,fecha:f,hora,pago:"Transferencia por alias",alias:CONFIG.alias,sena:CONFIG.sena,estado:"Pendiente de verificación por Erika",respuestas:PREGUNTAS.map((p,i)=>p[0]+" "+respuestas[i])})}
+  pendientes.push({userid:usuario.userid,nombre:usuario.nombre,email:usuario.email,telefono:usuario.telefono,plan:planTurno,fecha:f,hora,pago:"Transferencia por alias",alias:CONFIG.alias,sena:CONFIG.sena,estado:"En recepción - esperando que Erika confirme la transferencia",respuestas:PREGUNTAS.map((p,i)=>p[0]+" "+respuestas[i])})}
  if(!pendientes.length){$("errRes").textContent="Ese horario ya está ocupado.";return}
  $("resumen").innerHTML="<b>Turno listo:</b> "+pendientes.map(t=>t.fecha+" "+t.hora+" hs").join(" · ")+"<br><small>Tocá el botón verde: se guarda en el panel de Erika y se le envía por WhatsApp.</small>";
  $("btnWa").hidden=false;$("btnWa").scrollIntoView({behavior:"smooth"})}
@@ -159,9 +159,32 @@ function enviarWA(){if(!pendientes.length)return;
  let t=ultimos[0];
  let msg=`Hola Erika, soy ${t.nombre} (${t.userid}).\nPlan: ${PLANES[t.plan].nombre} - ${PLANES[t.plan].precio}\nEmail: ${t.email}\nTeléfono: ${t.telefono}\nTurno/s:\n`+ultimos.map(x=>"- "+x.fecha+" "+x.hora+" hs").join("\n")+`\nSeña: $${t.sena} · Pago: Transferencia por alias ${t.alias}\nEstado: ${t.estado}\n\n`+t.respuestas.join("\n");
  window.open("https://wa.me/"+CONFIG.whatsappErika+"?text="+encodeURIComponent(msg),"_blank")}
+
+let escuchandoTurnos=null;
+async function restaurarUsuario(u){
+ if(!u||!db)return false;googleUser=u;
+ try{let snap=await db.collection("usuarios").where("googleUid","==",u.uid).limit(1).get();
+  if(snap.empty)snap=await db.collection("usuarios").where("email","==",(u.email||"").toLowerCase()).limit(1).get();
+  if(snap.empty)return false;
+  const d=snap.docs[0];usuario={userid:d.id,...d.data()};
+  if(!usuario.googleUid){usuario.googleUid=u.uid;guardarEnBase("usuarios",usuario.userid,{googleUid:u.uid})}
+  $("nombre").value=usuario.nombre||u.displayName||"";$("email").value=usuario.email||u.email||"";$("telefono").value=usuario.telefono||"";
+  tipoSel=usuario.tipo||"normal";
+  document.querySelectorAll("#planes .plan").forEach(x=>x.classList.toggle("sel",x.dataset.k===tipoSel));
+  $("elegirPlan").hidden=false;
+  $("tuId").innerHTML=`<span class="badge">${usuario.userid}</span> <b>${usuario.nombre}</b><br><small>Ya estabas registrado con este Google. Entraste directo a tu panel.</small>`;
+  confirmarPlan();escucharMisTurnos();return true}catch(e){console.log(e);return false}}
+function escucharMisTurnos(){
+ if(!db||!usuario||escuchandoTurnos)return;
+ escuchandoTurnos=db.collection("solicitudes_turnos").where("email","==",usuario.email)
+ .onSnapshot(snap=>{const mios=snap.docs.map(d=>({idDoc:d.id,...d.data()}));
+  let otros=leer("erika_turnos").filter(x=>x.userid!==usuario.userid);
+  guardar("erika_turnos",[...otros,...mios]);verMisTurnos()},e=>console.log(e))}
+if(auth)auth.onAuthStateChanged(u=>{if(u)restaurarUsuario(u)});
 async function abrirGoogle(){
  if(!auth){$("googleBox").hidden=false;$("googleBox").scrollIntoView({behavior:"smooth"});return}
  try{const res=await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());googleUser=res.user;
+  if(await restaurarUsuario(googleUser))return;
   $("nombre").value=googleUser.displayName||"";$("email").value=googleUser.email||"";
   $("errReg").textContent="";$("telefono").focus();
   alert("Cuenta Google detectada: "+googleUser.email+"\nAhora agregá tu teléfono y tocá Registrarme.")}

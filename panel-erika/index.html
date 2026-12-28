@@ -54,7 +54,9 @@ function loginAdmin(){const u=$("adminUser").value.trim().toLowerCase(),pin=$("a
  if(!((u===CONFIG.adminUser&&pin===CONFIG.adminPin)||(u===CONFIG.superUser&&pin===CONFIG.superPin))){
  $("errAdmin").textContent="Usuario o PIN incorrecto. Solo Erika administradora ve la cartera.";return}
  $("errAdmin").textContent="";$("login").hidden=true;$("panelErika").hidden=false;verPanelErika();cargarBase()}
-function estado(i,est){let t=leer("erika_turnos");t[i].estado=est;
+function estado(i,est){if(!auth||!auth.currentUser||(auth.currentUser.email||"").toLowerCase()!==CONFIG.adminEmail){
+  alert("⚠️ Para confirmar de verdad y que se le active al usuario, Erika tiene que entrar con su Google erikagisellediaz2000@gmail.com. Con PIN solo se ve local y no se actualiza la base.");return}
+ let t=leer("erika_turnos");t[i].estado=est;
  if(est==="Confirmado"){t[i].confirmadoPorErika=new Date().toISOString();t[i].avisoUsuario="Erika controló tu transferencia. Tu turno está CONFIRMADO ✅"}
  historial("cambio_estado_"+est,t[i].userid,t[i].fecha+" "+t[i].hora);
  if(db&&auth&&auth.currentUser&&t[i].idDoc)db.collection("solicitudes_turnos").doc(t[i].idDoc).update({estado:est,avisoUsuario:t[i].avisoUsuario||""}).catch(()=>{});
@@ -72,7 +74,7 @@ function cambiarTurno(i){let t=leer("erika_turnos");
  let f=prompt("Nueva fecha acordada (AAAA-MM-DD):",t[i].fecha);if(!f)return;
  let hr=prompt("Nueva hora acordada (HH:MM):",t[i].hora);if(!hr)return;
  if(t.some((x,j)=>j!==i&&x.fecha===f&&x.hora===hr)){alert("⚠️ Ese horario ya está ocupado.");return}
- t[i].fecha=f;t[i].hora=hr;t[i].estado="Pendiente de verificación por Erika";t[i].avisoUsuario="Tu turno fue cambiado a "+f+" "+hr+" hs. Esperá la confirmación de Erika 🔄";
+ t[i].fecha=f;t[i].hora=hr;t[i].estado="En recepción - esperando que Erika confirme la transferencia";t[i].avisoUsuario="Tu turno fue cambiado a "+f+" "+hr+" hs. Esperá la confirmación de Erika 🔄";
  historial("cambio_turno",t[i].userid,f+" "+hr);guardar("erika_turnos",t);verPanelErika();alert("🔄 Turno cambiado a "+f+" "+hr+" hs para "+t[i].userid)}
 function editarCliente(uid){let c=leer("erika_cartera_clientes");let x=c.find(y=>y.userid===uid);if(!x)return;
  let n=prompt("Nombre:",x.nombre);if(n===null)return;
